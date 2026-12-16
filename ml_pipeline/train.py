@@ -5,7 +5,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, accuracy_score, recall_score, precision_score
 
-def train_model(data_path: str = "data/processed/training_data.csv", model_output: str = "models/model_v1.pkl"):
+def train_model(data_path: str = "data/processed/training_data.csv", model_output: str = "models/model_v2.pkl"):
     if not os.path.exists(data_path):
         raise FileNotFoundError(f"No existe el archivo {data_path}. Ejecuta data_pipeline.py primero.")
 
@@ -24,10 +24,10 @@ def train_model(data_path: str = "data/processed/training_data.csv", model_outpu
     )
 
     clf = RandomForestClassifier(
-        n_estimators=100,
-        max_depth=6,
+        n_estimators=200,
+        max_depth=8,
+        min_samples_split=10,
         random_state=42,
-        class_weight="balanced"
     )
     clf.fit(X_train, y_train)
 

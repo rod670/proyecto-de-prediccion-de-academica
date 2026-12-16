@@ -2,7 +2,7 @@ import os
 import numpy as np
 import pandas as pd
 
-def generate_and_clean_data(n_students: int = 2500, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
+def generate_and_clean_data(n_students: int = 6000, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
     np.random.seed(42)
     data = []
 
@@ -31,7 +31,7 @@ def generate_and_clean_data(n_students: int = 2500, output_path: str = "data/pro
             (10 - trabajos) * 2.0
         )
         # Sigmoide con sesgo para desbalance realista (~25% reprobados)
-        prob_riesgo = 1 / (1 + np.exp(-(score_riesgo - 24) / 4.5))
+        prob_riesgo = 1 / (1 + np.exp(-(score_riesgo - 24) / 2.2))
         en_riesgo = int(np.random.binomial(1, prob_riesgo))
 
         data.append({
