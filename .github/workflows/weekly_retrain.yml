@@ -1,0 +1,42 @@
+name: Weekly Model Retraining & Drift Check
+
+on:
+  schedule:
+    # Se ejecuta todos los domingos a las 00:00 UTC
+    - cron: '0 0 * * 0'
+  workflow_dispatch:
+    # Permite ejecutarlo manualmente con un botón desde GitHub
+
+permissions:
+  contents: write
+
+jobs:
+  retrain-and-monitor:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Ejecutar monitoreo de Data Drift
+        run: python -m ml_pipeline.drift_monitor
+
+      - name: Reentrenar modelo productivo
+        run: python -m ml_pipeline.retrain
+
+      - name: Guardar modelo actualizado si hubo cambios
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add models/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "chore(ml): reentrenamiento semanal automatico" && git push)
