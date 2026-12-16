@@ -2,7 +2,16 @@ import os
 import numpy as np
 import pandas as pd
 
-def generate_and_clean_data(n_students: int = 6000, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
+
+def add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Aplica Feature Engineering tanto para entrenamiento como para inferencia."""
+    df = df.copy()
+    df["tasa_cumplimiento_tareas"] = (df["trabajos_entregados"] / 10.0).round(2)
+    df["indice_compromiso"] = (0.6 * df["asistencia_pct"] + 0.4 * (df["tasa_cumplimiento_tareas"] * 100)).round(2)
+    df["interaccion_nota_asistencia"] = ((df["promedio"] / 20.0) * (df["asistencia_pct"] / 100.0)).round(4)
+    return df
+
+def generate_and_clean_data(n_students: int = 8000, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
     np.random.seed(42)
     data = []
 
@@ -43,11 +52,11 @@ def generate_and_clean_data(n_students: int = 6000, output_path: str = "data/pro
         })
 
     df = pd.DataFrame(data)
+    df = add_engineered_features(df)
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     df.to_csv(output_path, index=False)
-    print(f"[OK] Datos generados: {df.shape[0]} registros en '{output_path}'")
-    print(f"Distribución 'en_riesgo':\n{df['en_riesgo'].value_counts(normalize=True).round(3)}")
+    print(f"[OK] Datos generados con Feature Engineering: {df.shape[0]} registros en '{output_path}'")
     return df
 
 if __name__ == "__main__":

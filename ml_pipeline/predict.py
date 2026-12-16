@@ -5,20 +5,39 @@ from typing import Dict, Any, List
 
 
 class ModelPredictor:
-    def __init__(self, model_path: str = "models/model_v2.pkl"):
-        # Si aún no existe v2, hace fallback automático a v1
+    def __init__(self, model_path: str = "models/model_v3.pkl"):
         if not os.path.exists(model_path):
-            fallback_path = "models/model_v1.pkl"
+            fallback_path = "models/model_v2.pkl"
             if os.path.exists(fallback_path):
                 model_path = fallback_path
             else:
-                raise FileNotFoundError(f"No se encontró ningún modelo en {model_path} ni en {fallback_path}")
+                raise FileNotFoundError(f"No se encontró modelo en {model_path} ni en {fallback_path}")
 
         self.model = joblib.load(model_path)
-        self.features: List[str] = ["promedio", "asistencia_pct", "trabajos_entregados"]
+        self.features: List[str] = [
+            "promedio",
+            "asistencia_pct",
+            "trabajos_entregados",
+            "tasa_cumplimiento_tareas",
+            "indice_compromiso",
+            "interaccion_nota_asistencia"
+        ]
+
+    def _preparar_features(self, promedio: float, asistencia_pct: float, trabajos_entregados: int) -> pd.DataFrame:
+        tasa_tareas = round(trabajos_entregados / 10.0, 2)
+        indice_compromiso = round(0.6 * asistencia_pct + 0.4 * (tasa_tareas * 100), 2)
+        interaccion = round((promedio / 20.0) * (asistencia_pct / 100.0), 4)
+
+        return pd.DataFrame([{
+            "promedio": float(promedio),
+            "asistencia_pct": float(asistencia_pct),
+            "trabajos_entregados": int(trabajos_entregados),
+            "tasa_cumplimiento_tareas": float(tasa_tareas),
+            "indice_compromiso": float(indice_compromiso),
+            "interaccion_nota_asistencia": float(interaccion)
+        }])[self.features]
 
     def get_feature_importances(self) -> Dict[str, float]:
-        """Retorna el peso porcentual de cada variable en el modelo."""
         importances = self.model.feature_importances_
         return {
             feat: round(float(imp) * 100, 1)
@@ -27,14 +46,14 @@ class ModelPredictor:
 
     def _generar_explicacion(self, promedio: float, asistencia: float, trabajos: int, risk_score: float) -> str:
         factores = []
-        if promedio < 11.0:
+        if promedio < 11.5:
             factores.append(f"Promedio crítico ({promedio:.1f}/20)")
-        elif promedio < 13.0:
-            factores.append(f"Promedio regular/bajo ({promedio:.1f}/20)")
+        elif promedio < 13.0 and risk_score >= 35.0:
+            factores.append(f"Promedio en zona de observación ({promedio:.1f}/20)")
 
         if asistencia < 70.0:
             factores.append(f"Asistencia deficiente ({asistencia:.1f}%)")
-        elif asistencia < 80.0:
+        elif asistencia < 78.0 and risk_score >= 35.0:
             factores.append(f"Asistencia irregular ({asistencia:.1f}%)")
 
         if trabajos <= 5:
@@ -48,15 +67,7 @@ class ModelPredictor:
         return "Factores clave: " + ", ".join(factores) + "."
 
     def predict(self, promedio: float, asistencia_pct: float, trabajos_entregados: int) -> Dict[str, Any]:
-        """
-        Realiza la predicción y retorna exclusivamente tipos nativos de Python
-        para compatibilidad directa con FastAPI / JSON.
-        """
-        input_data = pd.DataFrame([{
-            "promedio": float(promedio),
-            "asistencia_pct": float(asistencia_pct),
-            "trabajos_entregados": int(trabajos_entregados)
-        }])[self.features]
+        input_data = self._preparar_features(promedio, asistencia_pct, trabajos_entregados)
 
         prob_riesgo = float(self.model.predict_proba(input_data)[0][1])
         risk_score = round(prob_riesgo * 100, 1)
