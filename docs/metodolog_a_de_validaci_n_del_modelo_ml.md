@@ -13,12 +13,11 @@ Garantizar que el modelo predictivo sea capaz de generalizar patrones reales de 
 
 ## 2. Estrategia de Partición de Datos (*Train/Test Split*)
 
-Para evaluar el rendimiento del modelo de manera objetiva sobre datos nunca vistos durante el entrenamiento, se aplicó la siguiente división sobre el dataset procesado ($N = 6,000$ registros):
+El entrenamiento usa una división cronológica implementada en `temporal_train_test_split`: ordena por `fecha_corte`, conserva los periodos más antiguos para entrenamiento y reserva el 20% más reciente para prueba. Una fecha nunca aparece en ambos grupos. El script falla si faltan fechas válidas o si la partición no contiene ambas clases. Para datos institucionales, `fecha_corte` debe ser la fecha real de observación o el periodo académico; las fechas secuenciales creadas por el generador solo permiten verificar el flujo técnico con datos simulados.
 
-* **Conjunto de Entrenamiento (*Train Set* - 80% / 4,800 registros):** Utilizado exclusivamente para que el algoritmo `RandomForestClassifier` aprenda las relaciones entre asistencia, entrega de trabajos, promedio parcial y riesgo de reprobación.
-* **Conjunto de Prueba (*Test Set* - 20% / 1,200 registros):** Reservado estrictamente para la evaluación final de métricas. El modelo no tiene acceso a estos registros durante la fase de ajuste.
-* **Estratificación (`stratify=y`):** Se mantuvo exactamente la misma proporción de clases en ambos subconjuntos ($\approx 78.9\%$ aprobados y $\approx 21.1\%$ en riesgo) para evitar sesgos de muestreo.
-* **Reproducibilidad (`random_state=42`):** Fijado para garantizar que cualquier auditoría o reentrenamiento futuro sea completamente reproducible.
+* **Entrenamiento:** usa solo observaciones anteriores al corte temporal.
+* **Prueba:** usa solo los periodos posteriores al corte, sin estratificación aleatoria.
+* **Reproducibilidad:** el orden temporal y los parámetros del modelo son deterministas.
 
 ---
 
@@ -26,7 +25,7 @@ Para evaluar el rendimiento del modelo de manera objetiva sobre datos nunca vist
 
 El *data leakage* ocurre cuando información del futuro o directamente derivada de la variable objetivo se filtra en las variables de entrada, inflando artificialmente las métricas. Para prevenirlo en este pipeline:
 
-1. **Separación temporal y lógica de variables:** Las variables de entrada (`promedio`, `asistencia_pct`, `trabajos_entregados`) representan indicadores tempranos/parciales del ciclo académico, mientras que la variable objetivo (`en_riesgo`) representa el desenlace final del periodo.
+1. **Separación temporal y lógica de variables:** `fecha_corte` se usa solo para ordenar y separar; no se entrega al clasificador. Las variables de entrada (`promedio`, `asistencia_pct`, `trabajos_entregados`) representan indicadores tempranos/parciales y `en_riesgo` es la etiqueta.
 2. **Aislamiento de transformaciones:** Ningún cálculo estadístico o umbral de evaluación del conjunto de prueba influye en la construcción de los árboles del conjunto de entrenamiento.
 3. **Eliminación de identificadores:** La columna `estudiante_id` se excluye explícitamente de la matriz de características ($X$) para impedir que el modelo memorice patrones asociados al orden de registro.
 
@@ -36,7 +35,9 @@ El *data leakage* ocurre cuando información del futuro o directamente derivada 
 
 Dado que el objetivo principal del sistema es **intervenir a tiempo** antes de que un estudiante repruebe, no basta con medir el acierto global (*Accuracy*); se prioriza el equilibrio entre **Recall** (detectar a la mayor cantidad de alumnos en peligro) y **Precision** (evitar saturar a los tutores con falsas alarmas).
 
-### Resultados obtenidos en el conjunto de prueba ($N = 1,200$):
+### Métricas históricas de `model_v2`
+
+Los siguientes valores pertenecen a una partición aleatoria anterior y se conservan como referencia histórica. No son el resultado de la nueva validación temporal y no deben interpretarse como evidencia de generalización a una institución real.
 
 | Métrica | Valor Obtenido | Interpretación Práctica |
 | :--- | :---: | :--- |
@@ -47,8 +48,6 @@ Dado que el objetivo principal del sistema es **intervenir a tiempo** antes de q
 
 ---
 
-## 5. Validación Futura con Datos Reales de Instituciones (Semanas 3–4)
+## 5. Alcance de los datos
 
-Al integrar registros históricos reales proporcionados por colegios o universidades:
-1. **Validación Temporal Estricta (*Time-Based Split*):** En lugar de una división aleatoria, se entrenará con ciclos académicos pasados (ej. Semestre 2023-I y 2023-II) y se validará exclusivamente con el ciclo más reciente (ej. Semestre 2024-I), replicando exactamente el escenario real de producción.
-2. **Monitoreo de *Data Drift*:** Se compararán las distribuciones de notas y asistencia de cada nueva institución contra la línea base antes de emitir predicciones en producción.
+El generador actual crea datos y etiquetas sintéticas; `en_riesgo` se muestrea a partir de una fórmula que depende de las mismas variables de entrada. Por ello, las métricas sirven para comprobar el pipeline, pero no sustituyen una evaluación con resultados reales. Para validar en una institución se necesitan registros anonimizados con periodo y resultado observado, una vez que ese resultado sea conocido.

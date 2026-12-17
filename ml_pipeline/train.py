@@ -1,10 +1,10 @@
 import os
 import joblib
 import pandas as pd
-from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, classification_report
 from xgboost import XGBClassifier
+from ml_pipeline.data_pipeline import clean_student_data, temporal_train_test_split
 
 
 def train_and_compare(
@@ -14,7 +14,7 @@ def train_and_compare(
     if not os.path.exists(data_path):
         raise FileNotFoundError(f"No existe {data_path}. Ejecuta data_pipeline.py primero.")
 
-    df = pd.read_csv(data_path)
+    df = clean_student_data(pd.read_csv(data_path))
 
     features = [
         "promedio",
@@ -26,11 +26,8 @@ def train_and_compare(
     ]
     target = "en_riesgo"
 
-    X = df[features]
-    y = df[target]
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    X_train, X_test, y_train, y_test = temporal_train_test_split(
+        df, features=features, target=target, test_size=0.2
     )
 
     modelos = {
