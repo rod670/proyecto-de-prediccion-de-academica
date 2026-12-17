@@ -28,13 +28,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Comprobar lote académico nuevo
+        id: batch
+        run: |
+          if [ -f data/incoming/current_data.csv ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "No hay lote nuevo; se omite monitoreo y reentrenamiento." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Ejecutar monitoreo de Data Drift
-        run: python -m ml_pipeline.drift_monitor
+        if: steps.batch.outputs.available == 'true'
+        run: python -m ml_pipeline.drift_monitor --current data/incoming/current_data.csv
 
       - name: Reentrenar modelo productivo
+        if: steps.batch.outputs.available == 'true'
         run: python -m ml_pipeline.retrain
 
       - name: Guardar modelo actualizado si hubo cambios
+        if: steps.batch.outputs.available == 'true'
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"

@@ -14,14 +14,11 @@ class ModelPredictor:
                 raise FileNotFoundError(f"No se encontró modelo en {model_path} ni en {fallback_path}")
 
         self.model = joblib.load(model_path)
-        self.features: List[str] = [
-            "promedio",
-            "asistencia_pct",
-            "trabajos_entregados",
-            "tasa_cumplimiento_tareas",
-            "indice_compromiso",
-            "interaccion_nota_asistencia"
+        default_features = [
+            "promedio", "asistencia_pct", "trabajos_entregados",
+            "tasa_cumplimiento_tareas", "indice_compromiso", "interaccion_nota_asistencia"
         ]
+        self.features: List[str] = list(getattr(self.model, "feature_names_in_", default_features))
 
     def _preparar_features(self, promedio: float, asistencia_pct: float, trabajos_entregados: int) -> pd.DataFrame:
         tasa_tareas = round(trabajos_entregados / 10.0, 2)
@@ -67,9 +64,17 @@ class ModelPredictor:
         return "Factores clave: " + ", ".join(factores) + "."
 
     def predict(self, promedio: float, asistencia_pct: float, trabajos_entregados: int) -> Dict[str, Any]:
+        if not 0 <= float(promedio) <= 20:
+            raise ValueError("promedio debe estar entre 0 y 20")
+        if not 0 <= float(asistencia_pct) <= 100:
+            raise ValueError("asistencia_pct debe estar entre 0 y 100")
+        if not 0 <= int(trabajos_entregados) <= 10:
+            raise ValueError("trabajos_entregados debe estar entre 0 y 10")
+
         input_data = self._preparar_features(promedio, asistencia_pct, trabajos_entregados)
 
-        prob_riesgo = float(self.model.predict_proba(input_data)[0][1])
+        class_index = list(self.model.classes_).index(1)
+        prob_riesgo = float(self.model.predict_proba(input_data)[0][class_index])
         risk_score = round(prob_riesgo * 100, 1)
 
         if risk_score >= 70.0:
