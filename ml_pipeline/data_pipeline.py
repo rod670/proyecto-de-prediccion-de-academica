@@ -3,6 +3,58 @@ import numpy as np
 import pandas as pd
 
 
+RAW_COLUMNS = ["estudiante_id", "promedio", "asistencia_pct", "trabajos_entregados", "en_riesgo"]
+
+
+def clean_student_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Valida, normaliza y deduplica los datos antes de crear variables derivadas."""
+    missing = set(RAW_COLUMNS) - set(df.columns)
+    if missing:
+        raise ValueError(f"Faltan columnas obligatorias: {sorted(missing)}")
+    cleaned = df.copy()
+    for col in RAW_COLUMNS:
+        cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+    cleaned = cleaned.dropna(subset=RAW_COLUMNS).drop_duplicates(subset=["estudiante_id"], keep="last")
+    invalid = (
+        ~cleaned["promedio"].between(0, 20)
+        | ~cleaned["asistencia_pct"].between(0, 100)
+        | ~cleaned["trabajos_entregados"].between(0, 10)
+        | ~cleaned["en_riesgo"].isin([0, 1])
+    )
+    if invalid.any():
+        raise ValueError(f"Hay {int(invalid.sum())} filas con valores fuera de rango.")
+    cleaned["estudiante_id"] = cleaned["estudiante_id"].astype(int)
+    cleaned["trabajos_entregados"] = cleaned["trabajos_entregados"].astype(int)
+    cleaned["en_riesgo"] = cleaned["en_riesgo"].astype(int)
+    return cleaned.reset_index(drop=True)
+
+
+def temporal_train_test_split(
+    df: pd.DataFrame, features: list[str], target: str = "en_riesgo",
+    time_column: str = "fecha_corte", test_size: float = 0.2,
+):
+    """Reserva los periodos más recientes para evaluar sin mezclar fechas."""
+    missing = (set(features) | {target, time_column}) - set(df.columns)
+    if missing:
+        raise ValueError(f"Faltan columnas para la validación temporal: {sorted(missing)}")
+    if not 0 < test_size < 1:
+        raise ValueError("test_size debe estar entre 0 y 1")
+    ordered = df.copy()
+    ordered[time_column] = pd.to_datetime(ordered[time_column], errors="coerce")
+    if ordered[time_column].isna().any():
+        raise ValueError(f"{time_column} contiene fechas vacías o inválidas")
+    periods = ordered[time_column].drop_duplicates().sort_values().reset_index(drop=True)
+    if len(periods) < 2:
+        raise ValueError("Se requieren al menos dos periodos distintos para validar temporalmente")
+    cutoff_index = min(max(1, int(np.floor(len(periods) * (1 - test_size)))), len(periods) - 1)
+    cutoff = periods.iloc[cutoff_index]
+    train = ordered[ordered[time_column] < cutoff]
+    test = ordered[ordered[time_column] >= cutoff]
+    if train.empty or test.empty or train[target].nunique() < 2 or test[target].nunique() < 2:
+        raise ValueError("La partición temporal no contiene ambas clases en entrenamiento y prueba")
+    return train[features], test[features], train[target], test[target]
+
+
 def add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
     """Aplica Feature Engineering tanto para entrenamiento como para inferencia."""
     df = df.copy()
@@ -52,6 +104,9 @@ def generate_and_clean_data(n_students: int = 8000, output_path: str = "data/pro
         })
 
     df = pd.DataFrame(data)
+    # Cohortes simuladas para verificar la partición temporal; no son fechas reales.
+    df["fecha_corte"] = pd.date_range("2026-01-01", periods=n_students, freq="D")
+    df = clean_student_data(df)
     df = add_engineered_features(df)
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
