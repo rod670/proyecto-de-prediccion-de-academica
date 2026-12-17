@@ -2,7 +2,7 @@
 
 ## Semana 1 — Datos y línea base
 
-- Se añadió limpieza de filas incompletas, deduplicación por `estudiante_id` y validación de rangos antes del entrenamiento.
+- Se añadió limpieza de filas incompletas, deduplicación por `estudiante_id` y `fecha_corte` cuando hay varias observaciones por periodo, y validación de rangos antes del entrenamiento.
 - El generador produce datos sintéticos reproducibles. La etiqueta `en_riesgo` también es sintética y se deriva de las variables de entrada.
 
 ## Semana 2 — Predicción y validación

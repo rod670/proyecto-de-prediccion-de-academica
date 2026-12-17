@@ -14,7 +14,14 @@ def clean_student_data(df: pd.DataFrame) -> pd.DataFrame:
     cleaned = df.copy()
     for col in RAW_COLUMNS:
         cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
-    cleaned = cleaned.dropna(subset=RAW_COLUMNS).drop_duplicates(subset=["estudiante_id"], keep="last")
+    cleaned = cleaned.dropna(subset=RAW_COLUMNS)
+    duplicate_keys = ["estudiante_id"]
+    if "fecha_corte" in cleaned.columns:
+        cleaned["fecha_corte"] = pd.to_datetime(cleaned["fecha_corte"], errors="coerce")
+        if cleaned["fecha_corte"].isna().any():
+            raise ValueError("fecha_corte contiene fechas vacías o inválidas")
+        duplicate_keys.append("fecha_corte")
+    cleaned = cleaned.drop_duplicates(subset=duplicate_keys, keep="last")
     invalid = (
         ~cleaned["promedio"].between(0, 20)
         | ~cleaned["asistencia_pct"].between(0, 100)
