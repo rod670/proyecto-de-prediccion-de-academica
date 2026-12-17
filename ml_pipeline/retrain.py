@@ -3,29 +3,23 @@ import shutil
 import joblib
 import pandas as pd
 from datetime import datetime
-from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, f1_score
-from ml_pipeline.data_pipeline import add_engineered_features
+from sklearn.metrics import accuracy_score, f1_score, recall_score
+from ml_pipeline.data_pipeline import add_engineered_features, clean_student_data, temporal_train_test_split
 
 
 def retrain_production_model(
-    new_data_path: str = "data/processed/training_data.csv",
+    new_data_path: str = "data/incoming/current_data.csv",
     model_path: str = "models/model_v3.pkl",
     backup_dir: str = "models/backups",
-    min_accuracy: float = 0.85
+    min_accuracy: float = 0.85,
+    min_recall: float = 0.70,
 ) -> dict:
     if not os.path.exists(new_data_path):
         raise FileNotFoundError(f"No se encontró dataset en {new_data_path}")
 
-    df = pd.read_csv(new_data_path)
-    required_cols = {"promedio", "asistencia_pct", "trabajos_entregados", "en_riesgo"}
-    if not required_cols.issubset(df.columns):
-        raise ValueError(f"Faltan columnas obligatorias: {required_cols - set(df.columns)}")
-
-    # Aplicar Feature Engineering si viene crudo
-    if "indice_compromiso" not in df.columns:
-        df = add_engineered_features(df)
+    df = clean_student_data(pd.read_csv(new_data_path))
+    df = add_engineered_features(df)
 
     features = [
         "promedio",
@@ -35,11 +29,8 @@ def retrain_production_model(
         "indice_compromiso",
         "interaccion_nota_asistencia"
     ]
-    X = df[features]
-    y = df["en_riesgo"]
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    X_train, X_test, y_train, y_test = temporal_train_test_split(
+        df, features=features, target="en_riesgo", test_size=0.2
     )
 
     candidate_model = RandomForestClassifier(
@@ -53,12 +44,17 @@ def retrain_production_model(
     y_pred = candidate_model.predict(X_test)
     new_acc = round(float(accuracy_score(y_test, y_pred)), 4)
     new_f1 = round(float(f1_score(y_test, y_pred)), 4)
+    new_recall = round(float(recall_score(y_test, y_pred)), 4)
 
-    if new_acc < min_accuracy:
+    if new_acc < min_accuracy or new_recall < min_recall:
         return {
             "status": "rejected",
-            "reason": f"Accuracy ({new_acc*100:.2f}%) debajo del umbral mínimo ({min_accuracy*100:.0f}%)",
+            "reason": (
+                f"Quality gate falló: accuracy={new_acc*100:.2f}% (mínimo {min_accuracy*100:.0f}%), "
+                f"recall={new_recall*100:.2f}% (mínimo {min_recall*100:.0f}%)."
+            ),
             "accuracy": new_acc,
+            "recall": new_recall,
             "f1_score": new_f1
         }
 
@@ -77,6 +73,7 @@ def retrain_production_model(
         "model_path": model_path,
         "records_used": len(df),
         "accuracy": new_acc,
+        "recall": new_recall,
         "f1_score": new_f1
     }
 

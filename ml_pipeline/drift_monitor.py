@@ -1,10 +1,12 @@
 import pandas as pd
 from typing import Dict, Any
+import argparse
 
 
 def check_data_drift(
     reference_path: str = "data/processed/training_data.csv",
     current_data: pd.DataFrame = None,
+    current_data_path: str = None,
     threshold_std: float = 0.5
 ) -> Dict[str, Any]:
     """
@@ -13,9 +15,23 @@ def check_data_drift(
     """
     ref_df = pd.read_csv(reference_path)
     if current_data is None:
-        current_data = ref_df.sample(frac=0.2, random_state=99)
+        if not current_data_path:
+            raise ValueError("Pasa current_data o current_data_path con un lote nuevo para monitorear.")
+        current_data = pd.read_csv(current_data_path)
 
     monitored_cols = ["promedio", "asistencia_pct", "trabajos_entregados"]
+    missing_ref = set(monitored_cols) - set(ref_df.columns)
+    missing_current = set(monitored_cols) - set(current_data.columns)
+    if missing_ref or missing_current:
+        raise ValueError(f"Faltan columnas monitoreadas: referencia={sorted(missing_ref)}, lote={sorted(missing_current)}")
+    if current_data.empty:
+        raise ValueError("El lote actual no contiene filas")
+
+    for col, lower, upper in [("promedio", 0, 20), ("asistencia_pct", 0, 100), ("trabajos_entregados", 0, 10)]:
+        current_data[col] = pd.to_numeric(current_data[col], errors="coerce")
+        if current_data[col].isna().any() or not current_data[col].between(lower, upper).all():
+            raise ValueError(f"'{col}' tiene valores ausentes o fuera de rango ({lower}–{upper})")
+
     alerts = []
     metrics = {}
 
@@ -44,6 +60,10 @@ def check_data_drift(
 
 
 if __name__ == "__main__":
-    report = check_data_drift()
+    parser = argparse.ArgumentParser(description="Compara un lote nuevo con la referencia de entrenamiento.")
+    parser.add_argument("--current", required=True, help="CSV nuevo con variables académicas")
+    parser.add_argument("--reference", default="data/processed/training_data.csv")
+    args = parser.parse_args()
+    report = check_data_drift(reference_path=args.reference, current_data_path=args.current)
     print("=== Reporte de Data Drift ===")
     print(report)
