@@ -2,6 +2,37 @@ import os
 import numpy as np
 import pandas as pd
 
+
+RAW_COLUMNS = ["estudiante_id", "promedio", "asistencia_pct", "trabajos_entregados", "en_riesgo"]
+
+
+def clean_student_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Valida, normaliza y deduplica los datos antes de entrenar."""
+    missing = set(RAW_COLUMNS) - set(df.columns)
+    if missing:
+        raise ValueError(f"Faltan columnas obligatorias: {sorted(missing)}")
+
+    cleaned = df.copy()
+    for col in RAW_COLUMNS:
+        cleaned[col] = pd.to_numeric(cleaned[col], errors="coerce")
+    cleaned = cleaned.dropna(subset=RAW_COLUMNS)
+    cleaned = cleaned.drop_duplicates(subset=["estudiante_id"], keep="last")
+
+    invalid = (
+        ~cleaned["promedio"].between(0, 20)
+        | ~cleaned["asistencia_pct"].between(0, 100)
+        | ~cleaned["trabajos_entregados"].between(0, 10)
+        | ~cleaned["en_riesgo"].isin([0, 1])
+    )
+    if invalid.any():
+        raise ValueError(f"Hay {int(invalid.sum())} filas con valores fuera de rango.")
+
+    cleaned["estudiante_id"] = cleaned["estudiante_id"].astype(int)
+    cleaned["trabajos_entregados"] = cleaned["trabajos_entregados"].astype(int)
+    cleaned["en_riesgo"] = cleaned["en_riesgo"].astype(int)
+    return cleaned.reset_index(drop=True)
+
+
 def generate_and_clean_data(n_students: int = 2500, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
     np.random.seed(42)
     data = []
@@ -43,6 +74,9 @@ def generate_and_clean_data(n_students: int = 2500, output_path: str = "data/pro
         })
 
     df = pd.DataFrame(data)
+    # Esta fecha ordena cohortes simuladas; no representa observaciones reales.
+    df["fecha_corte"] = pd.date_range("2026-01-01", periods=n_students, freq="D")
+    df = clean_student_data(df)
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     df.to_csv(output_path, index=False)
