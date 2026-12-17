@@ -15,7 +15,10 @@ class ModelPredictor:
                 raise FileNotFoundError(f"No se encontró ningún modelo en {model_path} ni en {fallback_path}")
 
         self.model = joblib.load(model_path)
-        self.features: List[str] = ["promedio", "asistencia_pct", "trabajos_entregados"]
+        self.base_features: List[str] = ["promedio", "asistencia_pct", "trabajos_entregados"]
+        self.features: List[str] = list(
+            getattr(self.model, "feature_names_in_", self.base_features)
+        )
 
     def get_feature_importances(self) -> Dict[str, float]:
         """Retorna el peso porcentual de cada variable en el modelo."""
@@ -52,13 +55,33 @@ class ModelPredictor:
         Realiza la predicción y retorna exclusivamente tipos nativos de Python
         para compatibilidad directa con FastAPI / JSON.
         """
-        input_data = pd.DataFrame([{
+        if not 0 <= float(promedio) <= 20:
+            raise ValueError("promedio debe estar entre 0 y 20")
+        if not 0 <= float(asistencia_pct) <= 100:
+            raise ValueError("asistencia_pct debe estar entre 0 y 100")
+        if not 0 <= int(trabajos_entregados) <= 10:
+            raise ValueError("trabajos_entregados debe estar entre 0 y 10")
+
+        row = {
             "promedio": float(promedio),
             "asistencia_pct": float(asistencia_pct),
             "trabajos_entregados": int(trabajos_entregados)
-        }])[self.features]
+        }
+        tasa_tareas = row["trabajos_entregados"] / 10.0
+        row.update({
+            "tasa_cumplimiento_tareas": round(tasa_tareas, 2),
+            "indice_compromiso": round(0.6 * row["asistencia_pct"] + 0.4 * tasa_tareas * 100, 2),
+            "interaccion_nota_asistencia": round(
+                (row["promedio"] / 20.0) * (row["asistencia_pct"] / 100.0), 4
+            ),
+        })
+        unknown = set(self.features) - set(row)
+        if unknown:
+            raise ValueError(f"El modelo requiere variables no disponibles: {sorted(unknown)}")
+        input_data = pd.DataFrame([row])[self.features]
 
-        prob_riesgo = float(self.model.predict_proba(input_data)[0][1])
+        class_index = list(self.model.classes_).index(1)
+        prob_riesgo = float(self.model.predict_proba(input_data)[0][class_index])
         risk_score = round(prob_riesgo * 100, 1)
 
         if risk_score >= 70.0:

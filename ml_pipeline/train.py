@@ -1,26 +1,22 @@
 import os
 import joblib
 import pandas as pd
-from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import classification_report, accuracy_score, recall_score, precision_score
+from ml_pipeline.data_pipeline import clean_student_data, temporal_train_test_split
 
 def train_model(data_path: str = "data/processed/training_data.csv", model_output: str = "models/model_v2.pkl"):
     if not os.path.exists(data_path):
         raise FileNotFoundError(f"No existe el archivo {data_path}. Ejecuta data_pipeline.py primero.")
 
-    df = pd.read_csv(data_path)
+    df = clean_student_data(pd.read_csv(data_path))
 
     # Features y Target
     features = ["promedio", "asistencia_pct", "trabajos_entregados"]
     target = "en_riesgo"
 
-    X = df[features]
-    y = df[target]
-
-    # Split con estratificación para mantener balance de clases
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42, stratify=y
+    X_train, X_test, y_train, y_test = temporal_train_test_split(
+        df, features=features, target=target, test_size=0.2
     )
 
     clf = RandomForestClassifier(

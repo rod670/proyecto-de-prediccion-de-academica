@@ -33,6 +33,38 @@ def clean_student_data(df: pd.DataFrame) -> pd.DataFrame:
     return cleaned.reset_index(drop=True)
 
 
+def temporal_train_test_split(
+    df: pd.DataFrame,
+    features: list[str],
+    target: str = "en_riesgo",
+    time_column: str = "fecha_corte",
+    test_size: float = 0.2,
+):
+    """Reserva los periodos más recientes para evaluar sin mezclar fechas."""
+    required = set(features) | {target, time_column}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"Faltan columnas para la validación temporal: {sorted(missing)}")
+    if not 0 < test_size < 1:
+        raise ValueError("test_size debe estar entre 0 y 1")
+
+    ordered = df.copy()
+    ordered[time_column] = pd.to_datetime(ordered[time_column], errors="coerce")
+    if ordered[time_column].isna().any():
+        raise ValueError(f"{time_column} contiene fechas vacías o inválidas")
+    periods = ordered[time_column].drop_duplicates().sort_values().reset_index(drop=True)
+    if len(periods) < 2:
+        raise ValueError("Se requieren al menos dos periodos distintos para validar temporalmente")
+    cutoff_index = max(1, int(np.floor(len(periods) * (1 - test_size))))
+    cutoff_index = min(cutoff_index, len(periods) - 1)
+    cutoff = periods.iloc[cutoff_index]
+    train = ordered[ordered[time_column] < cutoff]
+    test = ordered[ordered[time_column] >= cutoff]
+    if train.empty or test.empty or train[target].nunique() < 2 or test[target].nunique() < 2:
+        raise ValueError("La partición temporal no contiene ambas clases en entrenamiento y prueba")
+    return train[features], test[features], train[target], test[target]
+
+
 def generate_and_clean_data(n_students: int = 6000, output_path: str = "data/processed/training_data.csv") -> pd.DataFrame:
     np.random.seed(42)
     data = []
