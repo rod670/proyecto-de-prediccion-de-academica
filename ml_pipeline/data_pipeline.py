@@ -84,14 +84,14 @@ def generate_and_clean_data(n_students: int = 8000, output_path: str = "data/pro
         # Trabajos entregados de 0 a 10
         trabajos = int(np.clip(round(10 * (asistencia / 100) + np.random.normal(0, 1.2)), 0, 10))
         
-        # Probabilidad de reprobar (para evitar fronteras triviales y simular realidad)
-        # Target: 1 = En riesgo (reprobado), 0 = Aprobado
+        # Etiqueta sintética derivada de señales simuladas; no es un resultado académico observado.
+        # Target: 1 = En riesgo (simulado), 0 = Sin riesgo (simulado)
         score_riesgo = (
             (20 - promedio) * 0.45 +
             (100 - asistencia) * 0.35 +
             (10 - trabajos) * 2.0
         )
-        # Sigmoide con sesgo para desbalance realista (~25% reprobados)
+        # El sesgo controla la prevalencia sintética de la clase positiva.
         prob_riesgo = 1 / (1 + np.exp(-(score_riesgo - 24) / 2.2))
         en_riesgo = int(np.random.binomial(1, prob_riesgo))
 
@@ -104,6 +104,7 @@ def generate_and_clean_data(n_students: int = 8000, output_path: str = "data/pro
         })
 
     df = pd.DataFrame(data)
+    # Cohortes mensuales simuladas para verificar la partición temporal; no son fechas reales.
     n_periods = min(24, n_students)
     cohort_dates = pd.date_range("2024-01-01", periods=n_periods, freq="MS")
     cohort_size = int(np.ceil(n_students / n_periods))
